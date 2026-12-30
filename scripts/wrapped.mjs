@@ -37,11 +37,12 @@ const asset = (dir, name, kind) => {
 
 // the private list, read against the words as people see them: no stars, no line breaks, and lines that follow each other joined
 const plain = t => String(t).normalize('NFKC').replace(/[*\u00ad\u200b-\u200d\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-const strings = o => o && typeof o === 'object' ? Object.values(o).flatMap(strings) : o === null || o === undefined ? [] : [plain(o)];
+const strings = o => o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [...(Array.isArray(o) ? [] : [plain(k)]), ...strings(v)]) : o === null || o === undefined ? [] : [plain(o)];   // names of fields too: the whole story goes inside the page
+const list = v => Array.isArray(v) ? v : [], shown = c => [list(c?.text).map(l => l?.t ?? l), list(c?.stats).flat(), list(c?.stats).map(q => q?.[1]), list(c?.words), list(c?.items), list(c?.labels), [c?.sign?.name, c?.sign?.note]].map(a => plain(a.filter(v => typeof v === 'string' || typeof v === 'number').join(' ')));   // what follows what on screen, without sizes and beats in between
 function screen(story) {
-  if (!opt.private) return; let list; try { list = fs.readFileSync(opt.private, 'utf8'); } catch (e) { die(`${opt.private}: ${e.message}`); }
-  const names = list.split('\n').map(plain).filter(t => t && t[0] !== '#'); if (!names.length) die(`${opt.private} has no names in it`);
-  const texts = [...strings(story), ...(Array.isArray(story.scenes) ? story.scenes : []).map(c => strings(c).join(' '))];
+  if (!opt.private) return; let file; try { file = fs.readFileSync(opt.private, 'utf8'); } catch (e) { die(`${opt.private}: ${e.message}`); }
+  const names = file.split('\n').map(plain).filter(t => t && t[0] !== '#'); if (!names.length) die(`${opt.private} has no names in it`);
+  const texts = [...strings(story), ...list(story.scenes).flatMap(shown)];
   const found = names.filter(n => { const r = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu'); return texts.some(t => r.test(t)); });
   if (found.length) { for (const n of found) console.log(`✗ privacy: "${n}" is on the private list and is in the story`); die('Stopped: nothing was written.'); }
 }
