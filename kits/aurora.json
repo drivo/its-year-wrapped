@@ -1,0 +1,7 @@
+{
+  "name": "Aurora (fictional)",
+  "colors": { "ink": "#14162B", "paper": "#F6F5FF", "main": "#6C4DFF", "accent": "#C9F2E3" },
+  "fonts": { "display": { "family": "Space Grotesk", "google": "Space+Grotesk:wght@400;700", "weight": 700 } },
+  "motion": { "slant": 0.36 },
+  "mark": { "box": [0, 0, 100, 100], "paths": [ { "d": "M50 4L96 92H70L50 50L30 92H4Z", "tone": "lit" }, { "d": "M50 62L62 92H38Z", "tone": "dot" } ] }
+}

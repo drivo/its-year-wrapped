@@ -1,0 +1,6 @@
+{
+  "name": "Cobalto (fictional)",
+  "colors": { "ink": "#0B1B33", "paper": "#FFFFFF", "main": "#0A5CFF", "accent": "#DCE8FF" },
+  "fonts": { "display": { "family": "Manrope", "google": "Manrope:wght@400;800", "weight": 800 } },
+  "motion": { "slant": -0.25 }
+}

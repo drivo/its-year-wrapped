@@ -1,0 +1,11 @@
+kits/private/
+private*.txt
+*.mp4
+*.m4a
+*.mp3
+*.wav
+*_v[0-9]*.*
+beats*.json
+.DS_Store
+node_modules/
+.env

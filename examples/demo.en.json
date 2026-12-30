@@ -1,0 +1,19 @@
+{
+  "title": "Your 2026, in 1,248 dots", "lang": "en", "dots": 1248, "bpm": 128,
+  "scenes": [
+    { "type": "ball", "page": "ink", "beats": 2, "text": [ { "t": "Hi Alex,", "size": "xl" } ] },
+    { "type": "wave", "page": "main", "beats": 7, "burst": true, "text": [ { "t": "your", "at": 0 }, { "t": "year,", "size": 230, "at": 0 }, { "t": "wrapped", "size": 230, "at": 1 }, { "t": "2026", "size": 260, "at": 2, "color": "hi" } ] },
+    { "type": "bars", "page": "paper", "beats": 9, "values": [96, 118, 121, 130, 112, 124, 108, 21, 119, 127, 98, 74], "labels": ["J","F","M","A","M","J","J","A","S","O","N","D"], "highlight": { "bar": 5, "count": 14 },
+      "text": [ { "t": "1,248", "size": "huge", "count": true, "at": 0, "out": 5, "slot": 1 }, { "t": "calls in one year.", "at": 0, "out": 5, "slot": 2 }, { "t": "14", "size": "huge", "at": 5, "slot": 1, "color": "hi" }, { "t": "in a single day. In June.", "at": 5, "slot": 2 } ] },
+    { "type": "shape", "shape": "person", "page": "ink", "beats": 5, "count": 640, "text": [ { "t": "640", "size": "huge", "count": true, "at": 0 }, { "t": "different people met.", "at": 1 } ] },
+    { "type": "groups", "page": "accent", "beats": 6, "groups": 72, "text": [ { "t": "*72* companies,", "at": 0 }, { "t": "*14* industries.", "size": "l", "at": 1 } ] },
+    { "type": "words", "shape": "code", "page": "main", "beats": 18, "slow": 7, "text": [ { "t": "On your desk:", "at": 0 } ],
+      "words": ["TypeScript", "Python", "Postgres", "Kubernetes", "Terraform", "React", "MCP", "Go", "Redis", "Kafka", "Rust", "Docker", "Swift", "dbt", "Airflow", "Figma", "GraphQL", "Snowflake", "Svelte", "Grafana", "Deno", "SQLite", "Nginx", "Helm"] },
+    { "type": "rings", "page": "ink", "beats": 7, "energy": 0.6, "sets": [12, 80, 34], "text": [ { "t": "*12* tough weeks.", "at": 0 }, { "t": "No panic:", "size": "l", "at": 2 } ], "stats": [["80", "teammates"], ["34", "clients"]], "statsAt": 3 },
+    { "type": "shape", "shape": "heart", "page": "ink", "beats": 5, "energy": 0.8, "count": 80, "text": [ { "t": "What a", "size": "xl", "at": 0 }, { "t": "team.", "size": "xl", "at": 0 } ] },
+    { "type": "shape", "shape": "flask", "page": "paper", "beats": 5, "text": [ { "t": "24", "size": "huge", "at": 0 }, { "t": "ideas tried.", "at": 1 } ] },
+    { "type": "wall", "page": "main", "beats": 9, "text": [ { "t": "Do you ever", "at": 6 }, { "t": "*sleep?*", "at": 6.5 } ],
+      "items": ["Voice agent", "Support copilot", "Churn radar", "Agent builder", "MCP gateway", "Speech analytics", "Synthetic data", "Local LLM", "AI gateway", "Cost estimator", "Design-to-code", "Privacy bot", "Doc intelligence", "Smart triage", "Customer portal", "Loyalty engine", "Retail analytics", "Data governance", "Self-service", "Role-play coach", "Web redesign", "Sentiment map", "Intent routing", "Video studio"] },
+    { "type": "shape", "shape": "mark", "page": "ink", "beats": 13, "energy": 0.5, "text": [ { "t": "You learned to build", "size": "m", "at": 0 }, { "t": "*factories*", "size": 170, "at": 1 }, { "t": "that make software.", "size": "m", "at": 2 } ], "sign": { "name": "Alex Doe", "note": "It was never this much fun.\nHappy 2027", "at": 5 } }
+  ]
+}
