@@ -1,6 +1,6 @@
 # it's year wrapped
 
-A skill for AI assistants that turns your year into a short vertical video. Every dot is one real thing you counted, the dots dance to your song, and the look comes from a design kit you can swap.
+A skill for AI assistants that turns your year into a short video, in the right shape for LinkedIn, Instagram, TikTok, YouTube or a big screen. Every dot is one real thing you counted, the dots dance to your song, and the look comes from a design kit you can swap.
 
 It is an open [Agent Skill](https://agentskills.io): the same folder works in Claude Code, Cowork, Codex, ChatGPT, Gemini CLI and Antigravity.
 
@@ -16,7 +16,7 @@ Make my year wrapped with the skill at https://github.com/drivo/its-year-wrapped
 1. Clone it into your personal skills folder, as "its-year-wrapped". If you don't know where that is, clone it into this folder.
 2. Read its SKILL.md and follow it from now on, even if you don't support skills natively.
 3. Run its "doctor" command and tell me what is missing. Ask me before installing anything.
-4. Then ask me: whose year it is, which period, who will see the video, which language, which sources you may read (calendar, notes, repositories, exports), and where my company's design kit is.
+4. Then ask me: whose year it is, which period, who will see the video, where I will publish it, which language, which sources you may read (calendar, notes, repositories, exports), and where my company's design kit is.
 
 Only read my sources, never change them. No client names or other people's names in the video. Don't publish anything: just give me the file.
 ```
@@ -29,7 +29,7 @@ Fammi il wrap del mio anno con la skill che trovi su https://github.com/drivo/it
 1. Clonala nella tua cartella personale delle skill, con il nome "its-year-wrapped". Se non sai dov'è, clonala in questa cartella.
 2. Leggi il suo SKILL.md e da lì in poi segui quello, anche se non supporti le skill in modo nativo.
 3. Lancia il suo comando "doctor" e dimmi che cosa manca. Prima di installare qualcosa chiedimelo.
-4. Poi chiedimi: di chi è l'anno, quale periodo, chi vedrà il video, in che lingua, quali fonti puoi leggere (calendario, note, repository, esportazioni) e dove si trova il design kit della mia azienda.
+4. Poi chiedimi: di chi è l'anno, quale periodo, chi vedrà il video, dove lo pubblicherò, in che lingua, quali fonti puoi leggere (calendario, note, repository, esportazioni) e dove si trova il design kit della mia azienda.
 
 Leggi le mie fonti senza modificarle. Nel video niente nomi di clienti o di altre persone. Non pubblicare niente: dammi solo il file.
 ```
@@ -64,14 +64,26 @@ node scripts/wrapped.mjs doctor
 ```
 
 ```bash
-node scripts/wrapped.mjs stills examples/demo.en.json --brand kits/aurora.json
+node scripts/wrapped.mjs stills examples/demo.en.json --brand kits/aurora.json --for linkedin
 ```
 
 ```bash
-node scripts/wrapped.mjs render examples/demo.en.json --brand kits/bottega.json --audio song.m4a
+node scripts/wrapped.mjs render examples/demo.en.json --brand kits/bottega.json --for tiktok --audio song.m4a
 ```
 
 `node scripts/wrapped.mjs help` lists the commands.
+
+## The right shape for each channel
+
+| `--for` | Size |
+|---|---|
+| `linkedin` | 1080 x 1620, words away from the name and the text of the post |
+| `instagram`, `facebook`, `stories`, `tiktok`, `shorts` | 1080 x 1920, words away from the buttons and captions of the app |
+| `x` | 1080 x 1080 |
+| `youtube`, `slides` | 1920 x 1080 |
+| nothing | 1080 x 1920, full screen |
+
+The story and the kit stay the same: the film is laid out again for each shape, not cropped. Reasons and sources are in [references/channels.md](references/channels.md).
 
 ## Your company's kit
 

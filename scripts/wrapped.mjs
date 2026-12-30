@@ -3,14 +3,20 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FORMATS = JSON.parse(fs.readFileSync(path.join(ROOT, 'engine/formats.json'), 'utf8'));
+const CHANNELS = Object.entries(FORMATS.frames).map(([f, { size }]) => `  ${size.join(' x ').padEnd(12)} ${[f, ...Object.keys(FORMATS.channels).filter(c => FORMATS.channels[c] === f)].join(', ')}`).join('\n');
 const HELP = `its-year-wrapped
 
   node scripts/wrapped.mjs doctor                                                  what is missing on this computer
-  node scripts/wrapped.mjs check  story.json --brand kit.json [--private names.txt]
+  node scripts/wrapped.mjs check  story.json --brand kit.json [--for linkedin] [--private names.txt]
   node scripts/wrapped.mjs build  story.json --brand kit.json [-o film.html]       one HTML file with a player
-  node scripts/wrapped.mjs stills story.json --brand kit.json [--at 1.2,5,9] [--full] [-o stills.png]    --full: each one at 1080 x 1920 too
+  node scripts/wrapped.mjs stills story.json --brand kit.json [--at 1.2,5,9] [--full] [-o stills.png]    --full: each one at full size too
   node scripts/wrapped.mjs beats  song.m4a [--drop 54.4] [--lead 2] [-o beats.json]    follow the beats of a song
   node scripts/wrapped.mjs render story.json --brand kit.json [--audio song.m4a --beats beats.json] [--fps 60] [-o film.mp4]
+
+--for says where the film will be published, and gives it the right shape. It works with check, build, stills and render:
+${CHANNELS}
+Without it the film uses the "channel" of the story, or 1080 x 1920 for a full screen.
 
 --beats works with check, build and stills too: the cuts land on the song's own beats.
 
@@ -18,7 +24,7 @@ Outputs are never overwritten: film.mp4 becomes film_v1.mp4, film_v2.mp4 and so 
 const argv = process.argv.slice(2), cmd = argv.shift(), opt = {}, rest = [];
 const die = m => { console.error(m); process.exit(1); };
 // an option that is misspelt or not used by a command stops here: a privacy check that is skipped in silence is worse than none
-const film = ['brand', 'private', 'beats'], TAKES = { check: film, build: [...film, 'out'], stills: [...film, 'out', 'at', 'full'], render: [...film, 'out', 'audio', 'from', 'fps', 'workers'], beats: ['out', 'drop', 'lead'], doctor: [] };
+const film = ['brand', 'private', 'beats', 'for'], TAKES = { check: film, build: [...film, 'out'], stills: [...film, 'out', 'at', 'full'], render: [...film, 'out', 'audio', 'from', 'fps', 'workers'], beats: ['out', 'drop', 'lead'], doctor: [] };
 while (argv.length) {
   const a = argv.shift(), k = a === '-o' ? 'out' : a.startsWith('--') ? a.slice(2) : null; if (k === null) { rest.push(a); continue; }
   if (TAKES[cmd] && !TAKES[cmd].includes(k)) die(`"${cmd}" does not take ${a}`);
@@ -66,6 +72,9 @@ async function html(storyPath) {
   if (!storyPath || !opt.brand) die(HELP);
   const story = json(storyPath), brand = json(opt.brand), sync = opt.beats && json(opt.beats);
   if (sync) { story.beatTimes = sync.beatTimes; story.bpm = sync.bpm; opt.from ??= sync.from; }
+  const goes = String(opt.for ?? story.channel ?? 'vertical').toLowerCase(), shape = Object.hasOwn(FORMATS.channels, goes) ? FORMATS.channels[goes] : goes;
+  if (!Object.hasOwn(FORMATS.frames, shape)) die(`"${goes}" is not a channel I know. Choose one of these:\n${CHANNELS}`);
+  const frame = FORMATS.frames[shape], [W, H] = frame.size; frame.label = `${W} x ${H}, ${goes}${opt.for || story.channel ? '' : ' (no channel given: say where it goes with --for)'}`;
   screen(story); let css = '';
   const dir = path.dirname(path.resolve(opt.brand));
   if (!Array.isArray(story.scenes) || !story.scenes.length) die('the story has no scenes');
@@ -78,7 +87,7 @@ async function html(storyPath) {
   }
   if (brand.logo) for (const k of ['onDark', 'onLight']) if (brand.logo[k]) brand.logo[k] = asset(dir, brand.logo[k], 'image');
   const safe = o => JSON.stringify(o).replace(/</g, '\\u003c'), title = String(story.title || 'Wrapped').replace(/[<>&]/g, '');
-  return { story, brand, page: `<!DOCTYPE html><html lang="${String(story.lang || 'en').replace(/[^\w-]/g, '')}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"><title>${title}</title><style>${css.replace(/</g, '\\3c ')}html,body{margin:0;height:100%;background:#111}#film{display:block;height:calc(100vh - 56px);margin:0 auto}#bar{height:56px;display:flex;gap:12px;align-items:center;justify-content:center;font:14px system-ui;color:#ddd}#bar input{width:min(60vw,520px)}button{font:inherit;padding:6px 14px}</style><canvas id="film"></canvas><div id="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Time"><span id="time"></span></div><script>window.WRAPPED=${safe({ story, brand })}</script><script>${fs.readFileSync(path.join(ROOT, 'engine/engine.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script><script>film.ready.then(()=>{let on=false,t=0,last=0;const s=document.getElementById('seek'),b=document.getElementById('play'),l=document.getElementById('time'),show=()=>{film.draw(t);s.value=t/film.total*1000;l.textContent=t.toFixed(1)+' / '+film.total.toFixed(1)+' s'},tick=n=>{if(!on)return;t+=(n-last)/1000;last=n;if(t>=film.total)t=0;show();requestAnimationFrame(tick)};b.onclick=()=>{on=!on;b.textContent=on?'Pause':'Play';last=performance.now();if(on)requestAnimationFrame(tick)};s.oninput=()=>{t=s.value/1000*film.total;show()};show()})</script></html>` };
+  return { story, brand, frame, page: `<!DOCTYPE html><html lang="${String(story.lang || 'en').replace(/[^\w-]/g, '')}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"><title>${title}</title><style>${css.replace(/</g, '\\3c ')}html,body{margin:0;height:100%;background:#111}#film{display:block;width:min(100vw,calc((100vh - 56px)*${W / H}));margin:0 auto}#bar{height:56px;display:flex;gap:12px;align-items:center;justify-content:center;font:14px system-ui;color:#ddd}#bar input{width:min(60vw,520px)}button{font:inherit;padding:6px 14px}</style><canvas id="film"></canvas><div id="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Time"><span id="time"></span></div><script>window.WRAPPED=${safe({ story, brand, frame })}</script><script>${fs.readFileSync(path.join(ROOT, 'engine/engine.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script><script>film.ready.then(()=>{let on=false,t=0,last=0;const s=document.getElementById('seek'),b=document.getElementById('play'),l=document.getElementById('time'),show=()=>{film.draw(t);s.value=t/film.total*1000;l.textContent=t.toFixed(1)+' / '+film.total.toFixed(1)+' s'},tick=n=>{if(!on)return;t+=(n-last)/1000;last=n;if(t>=film.total)t=0;show();requestAnimationFrame(tick)};b.onclick=()=>{on=!on;b.textContent=on?'Pause':'Play';last=performance.now();if(on)requestAnimationFrame(tick)};s.oninput=()=>{t=s.value/1000*film.total;show()};show()})</script></html>` };
 }
 
 // ---------- Chrome, spoken to directly over its debugging socket
@@ -114,10 +123,10 @@ async function browser(page, tabs = 1) {
 }
 const report = notes => { for (const n of notes) console.log(`${{ error: '✗', warn: '!', info: '·' }[n.level]} ${n.scene ? `scene ${n.scene} (${n.type})` : n.type}: ${n.msg}`); return notes.some(n => n.level === 'error'); };
 
-async function check(story, run) {
+async function check(frame, run) {
   const notes = await run('film.notes'), audit = await run('film.audit()');
   for (const a of audit) { if (a.bad) notes.push({ level: 'error', scene: a.scene, type: a.type, msg: `${a.bad} dots without a place` }); if (a.unsettled) notes.push({ level: 'warn', scene: a.scene, type: a.type, msg: `${a.unsettled} dots still moving at the cut: they will jump` }); if (a.unseen) notes.push({ level: 'warn', scene: a.scene, type: a.type, msg: `${a.unseen} names never cross the page whole: fewer items, shorter names or more beats` }); }
-  const failed = report(notes); console.log(`${audit.length} scenes, ${audit[0].dots} dots, ${(await run('film.total')).toFixed(2)} s${opt.private ? ', private names checked' : ''}${failed ? '' : ' — ok'}`); return failed;
+  const failed = report(notes); console.log(`${audit.length} scenes, ${audit[0].dots} dots, ${(await run('film.total')).toFixed(2)} s, ${frame.label}${opt.private ? ', private names checked' : ''}${failed ? '' : ' — ok'}`); return failed;
 }
 
 // where the kick drum hits, then a path through the hits that keeps a steady step but bends with the song
@@ -158,7 +167,7 @@ async function render(run, pages, story) {
 
 async function stills(run, out) {
   const total = await run('film.total'), sc = await run('film.scenes'), at = opt.at ? opt.at.split(',').map(Number) : sc.flatMap(s => s.dur > 2.4 ? [s.start + s.dur * .45, s.start + s.dur - .08] : [s.start + s.dur - .08]);
-  const b64 = await run(`(async()=>{const at=${JSON.stringify(at.map(t => Math.min(t, total)))},w=270,h=480,c=Math.min(8,at.length),k=document.createElement('canvas');k.width=c*(w+6);k.height=Math.ceil(at.length/c)*(h+30);const q=k.getContext('2d');q.fillStyle='#111';q.fillRect(0,0,k.width,k.height);q.font='16px system-ui';at.forEach((t,i)=>{film.draw(t);const x=i%c*(w+6),y=Math.floor(i/c)*(h+30);q.imageSmoothingQuality='high';q.drawImage(document.getElementById('film'),x,y+24,w,h);q.fillStyle='#fff';q.fillText(t.toFixed(2)+' s',x+4,y+17)});return k.toDataURL('image/png').split(',')[1]})()`);
+  const b64 = await run(`(async()=>{const at=${JSON.stringify(at.map(t => Math.min(t, total)))},v=document.getElementById('film'),z=480/Math.max(v.width,v.height),w=Math.round(v.width*z),h=Math.round(v.height*z),c=Math.min(w>h?4:8,at.length),k=document.createElement('canvas');k.width=c*(w+6);k.height=Math.ceil(at.length/c)*(h+30);const q=k.getContext('2d');q.fillStyle='#111';q.fillRect(0,0,k.width,k.height);q.font='16px system-ui';at.forEach((t,i)=>{film.draw(t);const x=i%c*(w+6),y=Math.floor(i/c)*(h+30);q.imageSmoothingQuality='high';q.drawImage(document.getElementById('film'),x,y+24,w,h);q.fillStyle='#fff';q.fillText(t.toFixed(2)+' s',x+4,y+17)});return k.toDataURL('image/png').split(',')[1]})()`);
   fs.writeFileSync(out, Buffer.from(b64, 'base64')); console.log(out);
   if (opt.full) for (const [i, t] of at.entries()) { const f = out.replace(/\.png$/, `_${String(i + 1).padStart(2, '0')}.png`); fs.writeFileSync(f, Buffer.from((await run(`(film.draw(${Math.min(t, total)}),document.querySelector('canvas').toDataURL('image/png').split(',')[1])`)), 'base64')); console.log(f); }
 }
@@ -179,11 +188,11 @@ if (+process.versions.node.split('.')[0] < 22) die(`Node 22 or later is needed, 
 if (cmd === 'doctor') await doctor();
 else if (cmd === 'beats') beats(rest[0]);
 else if (['check', 'build', 'stills', 'render'].includes(cmd)) {
-  const { story, page } = await html(rest[0]);
+  const { story, frame, page } = await html(rest[0]);
   if (cmd === 'build') { const out = versioned(opt.out || 'film.html'); fs.writeFileSync(out, page); console.log(out); }
   else {
     const b = await browser(page, cmd === 'render' ? +(opt.workers || Math.min(4, Math.max(1, os.cpus().length >> 1))) : 1); let failed = false;
-    try { failed = await check(story, b.pages[0]); if (cmd === 'stills') await stills(b.pages[0], versioned(opt.out || 'stills.png')); if (cmd === 'render') { if (failed) console.error('Not rendered: fix the errors first.'); else await render(b.pages[0], b.pages, story); } } finally { await b.close(); }
+    try { failed = await check(frame, b.pages[0]); if (cmd === 'stills') await stills(b.pages[0], versioned(opt.out || 'stills.png')); if (cmd === 'render') { if (failed) console.error('Not rendered: fix the errors first.'); else await render(b.pages[0], b.pages, story); } } finally { await b.close(); }
     process.exitCode = failed ? 1 : 0;
   }
 } else die(HELP);

@@ -1,8 +1,9 @@
 // its-year-wrapped engine: a whole film drawn on one canvas, as a pure function of time.
 // Every dot on screen is one real thing you counted. The same dots build every scene.
 (() => {
-const { story, brand } = window.WRAPPED;
-const W = 1080, H = 1920, TAU = Math.PI * 2, LEFT = 96, WIDE = 888;
+const { story, brand, frame: F } = window.WRAPPED;
+// the frame comes from formats.json: page size, scale of the type, where words, signature, ribbons and resting dots go
+const [W, H] = F.size, U = F.type, [LEFT, TOP, WIDE] = F.words, [SIGN, EDGE] = F.sign, SIDE = F.picture, TAU = Math.PI * 2;   // SIDE: the picture sits next to the words, not under them
 const REST = 0, DOT = 1, LIT = 2;
 const cv = document.getElementById('film'), g = cv.getContext('2d', { alpha: false });
 cv.width = W; cv.height = H;
@@ -42,7 +43,7 @@ const note = (level, s, msg) => notes.push({ level, scene: scenes.indexOf(s) + 1
 // ---------- type
 const FAM = { display: brand.fonts?.display?.family, text: brand.fonts?.text?.family || brand.fonts?.display?.family };
 const face = (size, weight, kind = 'display') => `${weight} ${size}px ${FAM[kind] ? `"${FAM[kind]}", ` : ''}"Avenir Next", "Segoe UI", system-ui, sans-serif`;
-const HEAVY = brand.fonts?.display?.weight || 700, SIZE = { huge: 300, xl: 156, l: 104, m: 76, s: 52, xs: 38 };
+const HEAVY = brand.fonts?.display?.weight || 700, SIZE = Object.fromEntries(Object.entries({ huge: 300, xl: 156, l: 104, m: 76, s: 52, xs: 38 }).map(([k, v]) => [k, v * U]));
 const parts = t => t.split(/(\*[^*]+\*)/).filter(Boolean).map(p => p[0] === '*' ? [p.slice(1, -1), true] : [p, false]);
 const spacing = size => (size > 90 ? -.04 : -.015) * size + 'px';
 const measure = (t, size) => { g.font = face(size, HEAVY); g.letterSpacing = spacing(size); return parts(t).reduce((w, [p]) => w + g.measureText(p).width, 0); };
@@ -50,13 +51,13 @@ const NUM = new Intl.NumberFormat(story.lang || 'en');
 
 // lay the words out first: the picture gets whatever room they leave
 const layout = s => {
-  let y = 110; const slots = {}, band = []; s.lines = [];
+  let y = TOP; const slots = {}, band = []; s.lines = [];
   (s.text || []).forEach((raw, i) => {
     const l = typeof raw === 'string' ? { t: raw } : { ...raw };
-    l.t = String(l.t); if (s.type === 'wall' && l.at >= 2) { band.push(l); return; } const want = typeof l.size === 'number' ? l.size : SIZE[l.size || (i ? 'm' : 'l')];
+    l.t = String(l.t); if (s.type === 'wall' && l.at >= 2) { band.push(l); return; } const want = typeof l.size === 'number' ? l.size * U : SIZE[l.size || (i ? 'm' : 'l')];
     const w = measure(l.t, want); l.px = w > WIDE ? want * WIDE / w : want;
     if (l.px < want * .62) note('warn', s, `"${l.t}" shrinks to ${Math.round(l.px)} px: split it in two lines`);
-    l.h = l.px * (l.px > 130 ? 1.02 : 1.14); l.at = after(s, l.at ?? i); l.out = l.out === undefined ? 1e9 : after(s, l.out);
+    l.h = l.px * (l.px > 130 * U ? 1.02 : 1.14); l.at = after(s, l.at ?? i); l.out = l.out === undefined ? 1e9 : after(s, l.out);
     if (l.slot !== undefined && slots[l.slot]) { l.y = slots[l.slot].y; slots[l.slot].h = Math.max(slots[l.slot].h, l.h); y = Math.max(y, l.y + l.h); }
     else { l.y = y; if (l.slot !== undefined) slots[l.slot] = l; y += l.h; }
     if (l.count) { const m = l.t.match(/[\d.,]+/); l.num = m && +m[0].replace(/[.,]/g, ''); }
@@ -65,16 +66,16 @@ const layout = s => {
   });
   s.band = band.length ? { lines: band, h: 0, at: after(s, Math.min(...band.map(l => l.at))) } : null;
   for (const l of band) {   // as large as the page allows, unless the story says otherwise
-    const fit = 100 * WIDE / measure(l.t, 100); l.px = Math.min(fit, typeof l.size === 'number' ? l.size : SIZE[l.size] || 264); l.y = s.band.h; s.band.h += l.px * 1.04; if (l.px < 70) note('warn', s, `"${l.t}" is small in the band: split it in two lines`);
+    const fit = 100 * (W - 2 * LEFT) / measure(l.t, 100); l.px = Math.min(fit, typeof l.size === 'number' ? l.size * U : SIZE[l.size] || 264 * U); l.y = s.band.h; s.band.h += l.px * 1.04; if (l.px < 70 * U) note('warn', s, `"${l.t}" is small in the band: split it in two lines`);
     l.at = Math.max(after(s, l.at), s.band.at + .1); l.out = 1e9; if (l.at > s.dur - .35) note('warn', s, `"${l.t}" enters too late to be read`);
   }
   if (s.stats) {
-    y += 30; const k = s.stats.length, size = k > 3 ? 120 : 164; s.statY = y; s.statPx = size; s.statAt = s.stats.map((_, i) => after(s, (s.statsAt ?? s.lines.length) + i));
+    y += 30 * U; const k = s.stats.length, size = (k > 3 ? 120 : 164) * U; s.statY = y; s.statPx = size; s.statAt = s.stats.map((_, i) => after(s, (s.statsAt ?? s.lines.length) + i));
     const ws = s.stats.map(([n, l]) => Math.max(measure(String(n), size), measure(l, SIZE.s))), gap = (WIDE - ws.reduce((a, b) => a + b, 0)) / Math.max(1, k - 1);
     let x = LEFT; s.statX = ws.map(w => { const at = x; x += w + Math.min(gap, 110); return at; });
-    if (gap < 24) note('warn', s, 'the row of numbers is too wide: use fewer or shorter labels'); y += size + 66;
+    if (gap < 24) note('warn', s, 'the row of numbers is too wide: use fewer or shorter labels'); y += size + 66 * U;
   }
-  s.top = y;
+  s.top = y; const limit = s.sign ? SIGN - 50 * U : F.last; if (y > limit) note('warn', s, s.sign ? 'the words run into the signature: cut a line' : 'the words run off the page: cut a line');
   const words = [...[...s.lines, ...band].map(l => l.t), ...(s.stats || []).flat()].join(' ').split(/\s+/).filter(Boolean).length;
   if (words / 3.6 > s.dur + .6) note('info', s, `${words} words in ${s.dur.toFixed(1)} s is quick: give it more beats or fewer words`);
 };
@@ -137,13 +138,13 @@ const drawBand = (s, k) => { const { top, end, page: name } = s.band, d = SLANT 
 
 // ---------- one form per scene: where each dot sits, how big, which tone
 const ART = {
-  ball: (s, b) => { const R = Math.min(b[2], b[3], 640) / 2; return flower(N, R, 540, b[1] + b[3] / 2, R / Math.sqrt(N) * .62, DOT).map((p, i) => (i % 97 === 0 && (p[3] = LIT), p)); },
-  wave: (s, b) => { const top = Math.min(b[1] + 30, 1400), h = H + 20 - top, st = Math.sqrt(W * 1.04 * h / N / .866), pts = []; let row = 0; for (let y = top; pts.length < N; y += st * .866, row++) for (let x = -10 + (row % 2) * st / 2; x < W + 20 && pts.length < N; x += st) pts.push([x, y, st * .46, (pts.length * 7919) % 101 === 0 ? LIT : DOT]); return pts; },
+  ball: (s, b) => { const R = Math.min(b[2], b[3], 640) / 2; return flower(N, R, b[0] + b[2] / 2, b[1] + b[3] / 2, R / Math.sqrt(N) * .62, DOT).map((p, i) => (i % 97 === 0 && (p[3] = LIT), p)); },
+  wave: (s, b) => { const x0 = SIDE ? b[0] - 10 : 0, top = SIDE ? -10 : Math.min(b[1] + 30, H * 35 / 48), h = H + 20 - top, st = Math.sqrt((W - x0) * 1.04 * h / N / .866), pts = []; let row = 0; for (let y = top; pts.length < N; y += st * .866, row++) for (let x = x0 - 10 + (row % 2) * st / 2; x < W + 20 && pts.length < N; x += st) pts.push([x, y, st * .46, chance[pts.length] < .01 ? LIT : DOT]); return pts; },
   bars: (s, b) => {
-    const v = s.values, m = v.length, n = share(v, N), cw = WIDE / m, max = Math.max(...n), hgt = b[3] - 60; let c = 1; while (Math.ceil(max / c) * (cw * .84 / c) > hgt) c++;
-    const st = cw * .84 / c, base = b[1] + hgt, pts = []; s.base = base; s.cw = cw; const hl = s.highlight || {};
-    n.forEach((q, i) => { for (let j = 0; j < q; j++) pts.push([LEFT + i * cw + st * (j % c + .5), base - st * (Math.floor(j / c) + .5), st * .43, i === hl.bar && j >= q * .45 && j < q * .45 + (hl.count ?? q) ? LIT : DOT]); });
-    if (hl.bar !== undefined && hl.count === undefined) pts.forEach(p => { if (Math.floor((p[0] - LEFT) / cw) === hl.bar) p[3] = LIT; }); return pts;
+    const v = s.values, m = v.length, n = share(v, N), cw = b[2] / m, max = Math.max(...n), hgt = b[3] - 60; let c = 1; while (Math.ceil(max / c) * (cw * .84 / c) > hgt) c++;
+    const st = cw * .84 / c, base = b[1] + hgt, pts = []; s.base = base; s.cw = cw; s.bx = b[0]; const hl = s.highlight || {};
+    n.forEach((q, i) => { for (let j = 0; j < q; j++) pts.push([b[0] + i * cw + st * (j % c + .5), base - st * (Math.floor(j / c) + .5), st * .43, i === hl.bar && j >= q * .45 && j < q * .45 + (hl.count ?? q) ? LIT : DOT]); });
+    if (hl.bar !== undefined && hl.count === undefined) pts.forEach(p => { if (Math.floor((p[0] - b[0]) / cw) === hl.bar) p[3] = LIT; }); return pts;
   },
   shape: (s, b) => fill(s, Math.min(N, s.count || N), b),
   groups: (s, b) => {
@@ -151,26 +152,26 @@ const ART = {
     const R = q => Math.sqrt(q) * 1.06 + 1.1; let a = 0;
     n.map((q, i) => [q, i]).filter(x => x[0] > 0).sort((x, y) => y[0] - x[0]).forEach(([q]) => { const r = R(q); for (let t = 0; ; t += .35) { const d = t * .42, x = d * Math.cos(t + a), y = d * Math.sin(t + a) * .86; if (big.every(p => Math.hypot(p.x - x, p.y - y) > p.r + r)) { big.push({ x, y, r, q }); break; } } a += 1.3; });
     const ex = Math.max(...big.map(p => Math.abs(p.x) + p.r)), ey = Math.max(...big.map(p => Math.abs(p.y) + p.r)), k = Math.min(b[2] * 1.06 / 2 / ex, b[3] / 2 / ey);
-    return big.flatMap((p, i) => flower(p.q, Math.sqrt(p.q) * k * .98, 540 + p.x * k, b[1] + b[3] / 2 + p.y * k, k * .7, i === 0 || i === big.length - 1 ? LIT : DOT));
+    return big.flatMap((p, i) => flower(p.q, Math.sqrt(p.q) * k * .98, b[0] + b[2] / 2 + p.x * k, b[1] + b[3] / 2 + p.y * k, k * .7, i === 0 || i === big.length - 1 ? LIT : DOT));
   },
   rings: (s, b) => {
-    const cx = 540, cy = b[1] + b[3] / 2, max = Math.min(b[2], b[3]) / 2, sets = s.sets, rows = []; let R = 0;
+    const cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, max = Math.min(b[2], b[3]) / 2, sets = s.sets, rows = []; let R = 0;
     sets.forEach((n, i) => { if (!i) { R = Math.sqrt(n) * 1.15 + 1.2; rows.push([0, n, R, LIT]); } else { // as many full rings as the set needs, none half empty
       let q = 1; const room = q => Array.from({ length: q }, (_, j) => TAU * (R + (j + 1) * 2.7) / 2.5); while (room(q).reduce((a, b) => a + b, 0) < n) q++; share(room(q), n).forEach((c, j) => rows.push([i, c, R + (j + 1) * 2.7, i % 2 ? DOT : REST])); R += q * 2.7 + .5; } });
     const k = max / (R + 1.2); return rows.flatMap(([i, n, r, t]) => i ? Array.from({ length: n }, (_, j) => { const a = j / n * TAU + r; return [cx + r * k * Math.cos(a), cy + r * k * Math.sin(a), k * .95, t]; }) : flower(n, r * k * .86, cx, cy, k, t));
   },
   // ribbons: every item runs across the page behind its own dot, long names on the small rows. Rows go opposite ways
   wall: (s, b) => {
-    const top = s.lines.length || s.stats ? s.top + 30 : 76, tall = 1590 - top, m = s.items.length; g.font = face(100, HEAVY, 'text'); g.letterSpacing = '0px';
+    const top = s.lines.length || s.stats ? s.top + 30 * U : F.wall[0], tall = F.wall[1] - top, m = s.items.length; g.font = face(100, HEAVY, 'text'); g.letterSpacing = '0px';
     const items = s.items.map((t, i) => ({ t: String(t), i, em: parts(String(t)).reduce((w, [p]) => w + g.measureText(p).width, 0) / 100 })), sum = items.reduce((w, q) => w + q.em + .9, 0), widest = Math.max(...items.map(q => q.em));
     // no row so large that most names cannot fit in it; the others grow until the page is full
-    const cap = 960 / items.map(q => q.em).sort((p, q) => p - q)[Math.floor(m * .7)], sizes = n => { const at = k => Array.from({ length: n }, (_, i) => Math.min(cap, MIX[i % MIX.length] * k)); let lo = 0, hi = 900; for (let i = 0; i < 24; i++) { const k = (lo + hi) / 2; at(k).reduce((x, y) => x + y, 0) < tall / 1.34 ? lo = k : hi = k; } return at(lo); };
-    let px = null, best = 1e9; for (let n = 3; n <= 24; n++) { const a = sizes(n), full = a.reduce((x, y) => x + y, 0) * 1.34 / tall, off = Math.abs(Math.log(sum * tall / 1.34 / n / n / 1950)) + (1 - full) * 20 + (Math.min(...a) * widest > 1000 ? 9 : 0) + (Math.min(...a) < 40 ? 5 : 0); if (off < best) { best = off; px = a; } }
+    const cap = (W - 120) / items.map(q => q.em).sort((p, q) => p - q)[Math.floor(m * .7)], sizes = n => { const at = k => Array.from({ length: n }, (_, i) => Math.min(cap, MIX[i % MIX.length] * k)); let lo = 0, hi = 900; for (let i = 0; i < 24; i++) { const k = (lo + hi) / 2; at(k).reduce((x, y) => x + y, 0) < tall / 1.34 ? lo = k : hi = k; } return at(lo); };
+    let px = null, best = 1e9; for (let n = 3; n <= 24; n++) { const a = sizes(n), full = a.reduce((x, y) => x + y, 0) * 1.34 / tall, off = Math.abs(Math.log(sum * tall / 1.34 / n / n / (W * 65 / 36))) + (1 - full) * 20 + (Math.min(...a) * widest > W - 80 ? 9 : 0) + (Math.min(...a) < 40 ? 5 : 0); if (off < best) { best = off; px = a; } }
     const rows = px.map(v => ({ px: v, list: [], w: 0 })); mean = sum * tall / 1.34 / rows.length / rows.length; let y = top; rows.forEach(r => { r.y = y + r.px * .67; y += r.px * 1.34; r.end = y; });
-    items.slice().sort((p, q) => q.em - p.em).forEach(q => { const ok = rows.filter(r => q.em * r.px <= 1000), r = (ok.length ? ok : [rows.reduce((p, q) => p.px < q.px ? p : q)]).reduce((p, q) => q.w < p.w ? q : p); r.list.push(q); r.w += (q.em + .9) * r.px; });
+    items.slice().sort((p, q) => q.em - p.em).forEach(q => { const ok = rows.filter(r => q.em * r.px <= W - 80), r = (ok.length ? ok : [rows.reduce((p, q) => p.px < q.px ? p : q)]).reduce((p, q) => q.w < p.w ? q : p); r.list.push(q); r.w += (q.em + .9) * r.px; });
     // then even the rows out, by moving a name or swapping two, as long as it helps
     for (let go = 0, moved = true; moved && go < 60; go++) { moved = false; for (const r of rows) for (const u of rows) if (r !== u) for (const q of r.list.slice()) for (const v of [null, ...u.list]) {
-      if (!r.list.includes(q) || (v && !u.list.includes(v)) || q.em * u.px > 1000 || (v && v.em * r.px > 1000)) continue; const a = r.w - (q.em + .9) * r.px + (v ? (v.em + .9) * r.px : 0), c = u.w + (q.em + .9) * u.px - (v ? (v.em + .9) * u.px : 0);
+      if (!r.list.includes(q) || (v && !u.list.includes(v)) || q.em * u.px > W - 80 || (v && v.em * r.px > W - 80)) continue; const a = r.w - (q.em + .9) * r.px + (v ? (v.em + .9) * r.px : 0), c = u.w + (q.em + .9) * u.px - (v ? (v.em + .9) * u.px : 0);
       if (a * a + c * c - (a + c) * 2 * mean < r.w * r.w + u.w * u.w - (r.w + u.w) * 2 * mean - 1) { r.list.splice(r.list.indexOf(q), 1); u.list.push(q); if (v) { u.list.splice(u.list.indexOf(v), 1); r.list.push(v); } r.w = a; u.w = c; moved = true; }
     } }
     rows.forEach((r, j) => {
@@ -184,10 +185,10 @@ const ART = {
     all.forEach(([, q]) => q.hot = -1); const inside = (r, q, t) => { const x = ribbon(w, r, t) + q.x; return x > 0 && x + (q.em + .7) * r.px < W; };
     for (let n = 0; n < beats.length - 1; n++) { let left = Math.max(1, Math.round(rows.length / 5)), near = -9; for (const [r, q, j] of all.slice().sort((p, q) => (p[1].i * 31 + n * 17) % 23 - (q[1].i * 31 + n * 17) % 23)) if (left && !used.has(q) && Math.abs(j - near) > 1 && inside(r, q, beats[n]) && inside(r, q, (beats[n] + beats[n + 1]) / 2)) { q.hot = n; used.add(q); near = j; left--; } }
     const fast = Math.max(...rows.map(r => r.way)) / Math.max(.1, stop - beats[0]), small = Math.min(...px);
-    if (fast > 900) note('warn', s, `the ribbons run at ${Math.round(fast)} px a second: fewer items, or more beats before the closing line`); if (small < 34) note('warn', s, `the smallest names are ${Math.round(small)} px: use fewer items`); if (m < 12) note('info', s, `only ${m} items: the ribbons say them again in a paler ink. From 20 up they fill the page by themselves`);
+    if (fast > W * 5 / 6) note('warn', s, `the ribbons run at ${Math.round(fast)} px a second: fewer items, or more beats before the closing line`); if (small < 34) note('warn', s, `the smallest names are ${Math.round(small)} px: use fewer items`); if (m < 12) note('info', s, `only ${m} items: the ribbons say them again in a paler ink. From 20 up they fill the page by themselves`);
     for (const [r, q] of all) if (q.em * r.px > W - 60) note('warn', s, `"${q.t}" is wider than the page: shorten it`);
     if (s.band) { // the band covers whole rows, never half a name
-      const need = s.band.h + 110; let pick = [top, y], off = 1e9; rows.forEach((r, i) => { for (let j = i; j < rows.length; j++) { const p = i ? rows[i - 1].end : top, h = rows[j].end - p, d = Math.abs(p + h / 2 - (top + y) / 2) + (h - need); if (h >= need && d < off) { off = d; pick = [p, rows[j].end]; } } });
+      const need = s.band.h + 110 * U; let pick = [top, y], off = 1e9; rows.forEach((r, i) => { for (let j = i; j < rows.length; j++) { const p = i ? rows[i - 1].end : top, h = rows[j].end - p, d = Math.abs(p + h / 2 - (top + y) / 2) + (h - need); if (h >= need && d < off) { off = d; pick = [p, rows[j].end]; } } });
       if (need > y - top) note('warn', s, 'the closing words do not fit in the band: use fewer or smaller lines'); const [p, q] = pick, up = p + (q - p - s.band.h) / 2; Object.assign(s.band, { top: p, end: q, page: s.page === 'ink' ? 'main' : 'ink' }); s.band.lines.forEach(l => l.y += up);
     }
     return all.map(([r, q]) => [ribbon(w, r, s.dur) + q.x + r.px * .2, r.y, hidden(s, r) ? .1 : r.px * .17, LIT, q.i]);
@@ -203,15 +204,15 @@ const prepare = () => {
     if (!ART[s.type]) { note('error', s, `unknown scene type "${s.type}"`); s.type = 'shape'; }
     if (!PAGES[s.page]) { if (s.page) note('error', s, `unknown page colour "${s.page}"`); s.page = 'ink'; }
     if (si && s.dur < 1.15) note('warn', s, 'shorter than 1.15 s: the dots have no time to settle'); layout(s);
-    const floor = s.type === 'wall' || s.type === 'rings' || (s.count && s.count < N), signed = !!s.sign, bottom = signed ? 1470 : floor ? 1610 : 1740, extra = s.type === 'words' ? 190 : 0;
-    const box = [LEFT, s.top + 56 + extra, WIDE, bottom - s.top - 56 - extra]; s.wordY = s.top + 40;
-    if (box[3] < 420) note('warn', s, 'the words leave little room for the picture: cut a line');
+    const floor = s.type === 'wall' || s.type === 'rings' || (s.count && s.count < N), signed = !!s.sign, bottom = F.ends[signed ? 'signed' : floor ? 'floor' : 'free'], extra = s.type === 'words' ? 190 * U : 0;
+    const from = SIDE ? SIDE[1] : s.top + 56 * U + extra, box = SIDE ? [SIDE[0], from, SIDE[2], bottom - from] : [LEFT, from, WIDE, bottom - from]; s.wordY = s.top + 40 * U;
+    if (s.type === 'wave' ? !SIDE && s.top > H * 35 / 48 : box[3] < 420 * U) note('warn', s, 'the words leave little room for the picture: cut a line');
     let pts = ART[s.type](s, box); if (pts.length > N) { note('warn', s, `needs ${pts.length} dots, the film has ${N}`); pts = pts.slice(0, N); }
     const f = { x: new Float32Array(N), y: new Float32Array(N), r: new Float32Array(N), k: new Uint8Array(N), d: new Float32Array(N), tag: new Int16Array(N).fill(-1) };
     const rank = prev ? ids.slice().sort((a, b) => prev.k[b] - prev.k[a] || chance[a] - chance[b]) : ids, on = rank.slice(0, pts.length), off = rank.slice(pts.length);
     const seat = (dots, places) => { const a = prev ? sortInto(dots, i => [prev.x[i], prev.y[i]]) : dots, b = prev ? sortInto(places, p => p) : places; a.forEach((i, j) => { [f.x[i], f.y[i], f.r[i], f.k[i]] = b[j]; f.tag[i] = b[j][4] ?? -1; }); };
     seat(on, pts);
-    if (off.length) { const st = Math.sqrt(W * 1.03 * 215 / off.length / .866), pl = []; let row = 0; for (let y = H - 4; pl.length < off.length; y -= st * .866, row++) for (let x = -6 + row % 2 * st / 2; x < W + 10 && pl.length < off.length; x += st) pl.push([x, y, st * .34, REST]); seat(off, pl); }
+    if (off.length) { const st = Math.sqrt(W * 1.03 * F.floor / off.length / .866), pl = []; let row = 0; for (let y = H - 4; pl.length < off.length; y -= st * .866, row++) for (let x = -6 + row % 2 * st / 2; x < W + 10 && pl.length < off.length; x += st) pl.push([x, y, st * .34, REST]); seat(off, pl); }
     ids.forEach(i => { f.d[i] = chance[i] * .14 + (s.burst ? 0 : clamp(f.x[i] / W) * .16); if (f.tag[i] >= 0) f.d[i] = s.wall.rows.indexOf(s.wall.spot[f.tag[i]][0]) * .012; }); s.form = f; s.prev = prev; s.move = Math.min(.62, Math.max(.3, s.dur - .5)); prev = f;
   });
 };
@@ -253,15 +254,15 @@ const draw = T => {
   // words
   for (const l of s.lines) { if (t < l.at || t >= l.out) continue; const [a, k] = pop(t, l.at); let txt = l.t; if (l.num) txt = l.t.replace(/[\d.,]+/, NUM.format(Math.round(l.num * out4(clamp((t - l.at) / .7))))); say(txt, LEFT, l.y, l.px, l.color === 'hi' ? P.hi : P.text, P.hi, a, k); }
   (s.stats || []).forEach(([n, lab], i) => { const [a, k] = pop(t, s.statAt[i]); say(String(n), s.statX[i], s.statY, s.statPx, P.text, P.hi, a, k); say(lab, s.statX[i] + 4, s.statY + s.statPx * 1.02, SIZE.s, P.text, P.hi, a, k); });
-  if (s.type === 'bars' && s.labels) { g.font = face(30, HEAVY, 'text'); g.letterSpacing = '0px'; g.textAlign = 'center'; g.fillStyle = css(P.text); g.globalAlpha = smooth(.4, .7, t); s.labels.forEach((l, i) => g.fillText(l, LEFT + (i + .42) * s.cw, s.base + 48)); g.textAlign = 'left'; g.globalAlpha = 1; }
-  if (s.type === 'words') { const w = wordTimes(s); let i = w.length - 1; while (i > 0 && w[i] > t) i--; const [a, k] = pop(t, w[i], 1.12), m = measure(s.words[i], 128); say(s.words[i], LEFT, s.wordY, m > WIDE ? 128 * WIDE / m : 128, P.text, P.hi, a, k); }
+  if (s.type === 'bars' && s.labels) { g.font = face(30, HEAVY, 'text'); g.letterSpacing = '0px'; g.textAlign = 'center'; g.fillStyle = css(P.text); g.globalAlpha = smooth(.4, .7, t); s.labels.forEach((l, i) => g.fillText(l, s.bx + (i + .42) * s.cw, s.base + 48)); g.textAlign = 'left'; g.globalAlpha = 1; }
+  if (s.type === 'words') { const w = wordTimes(s); let i = w.length - 1; while (i > 0 && w[i] > t) i--; const [a, k] = pop(t, w[i], 1.12), big = 128 * U, m = measure(s.words[i], big); say(s.words[i], LEFT, s.wordY, m > WIDE ? big * WIDE / m : big, P.text, P.hi, a, k); }
   if (s.type === 'wall') {
     const w = s.wall, pale = mix(P.bg, P.text, .34); w.rows.forEach((r, j) => { const x0 = ribbon(w, r, t), [a, k] = pop(t, .2 + j * .012, 1.12); for (const q of r.list) {
       const x = x0 + q.x + r.px * .62; if (x > W || x + q.em * r.px * 1.15 < 0) continue; const on = q.hot >= 0 && t >= w.beats[q.hot] && t < w.beats[q.hot + 1], grow = on ? 1 + Math.min(.1, .26 / q.em) * Math.pow(1 - clamp((t - w.beats[q.hot]) / .3), 3) : 1;
       say(q.t, x, r.y - r.px * .5, r.px, q.echo ? pale : on ? P.hi : P.text, q.echo ? pale : P.hi, a, k * grow, 'text'); } });
     if (s.band && t >= s.band.at) { const B = PAGES[s.band.page]; drawBand(s, out4(clamp((t - s.band.at) / .24))); for (const l of s.band.lines) { const [a, k] = pop(t, l.at, 1.14); if (t >= l.at) say(l.t, LEFT, l.y, l.px, l.color === 'hi' ? B.hi : B.text, B.hi, a, k); } }
   }
-  if (s.sign) { const at = after(s, s.sign.at ?? s.lines.length + 1), [a] = pop(t, at); say(s.sign.name || '', LEFT, 1560, 52, P.text, P.hi, a, 1); if (s.sign.note) String(s.sign.note).split('\n').forEach((l, i) => say(l, LEFT, 1732 + i * 50, 38, mix(P.bg, P.text, .65), P.hi, clamp((t - at - BEAT) / .3), 1, 'text', 400)); const im = P.text === C.paper || lum(P.bg) < .2 ? LOGO.onDark || LOGO.onLight : LOGO.onLight || LOGO.onDark; if (im) { const h = Math.min(120, 330 * im.height / im.width), w = h * im.width / im.height; g.globalAlpha = a; g.drawImage(im, LEFT + WIDE - w, 1590 - h / 2, w, h); g.globalAlpha = 1; } }
+  if (s.sign) { const at = after(s, s.sign.at ?? s.lines.length + 1), [a] = pop(t, at); say(s.sign.name || '', LEFT, SIGN, SIZE.s, P.text, P.hi, a, 1); if (s.sign.note) String(s.sign.note).split('\n').forEach((l, i) => say(l, LEFT, SIGN + (172 + i * 50) * U, SIZE.xs, mix(P.bg, P.text, .65), P.hi, clamp((t - at - BEAT) / .3), 1, 'text', 400)); const im = P.text === C.paper || lum(P.bg) < .2 ? LOGO.onDark || LOGO.onLight : LOGO.onLight || LOGO.onDark; if (im) { const h = Math.min(120, 330 * im.height / im.width) * U, w = h * im.width / im.height; g.globalAlpha = a; g.drawImage(im, EDGE - w, SIGN + 30 * U - h / 2, w, h); g.globalAlpha = 1; } }
 };
 
 const LOGO = {};

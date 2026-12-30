@@ -1,0 +1,16 @@
+{
+  "frames": {
+    "vertical": { "size": [1080, 1920], "type": 1,   "words": [96, 110, 888], "sign": [1560, 984], "wall": [76, 1590],  "floor": 215, "ends": { "signed": 1470, "floor": 1610, "free": 1740 }, "last": 1880 },
+    "reel":     { "size": [1080, 1920], "type": 0.86, "words": [96, 288, 888], "sign": [1160, 888], "wall": [288, 1440], "floor": 380, "ends": { "signed": 1085, "floor": 1440, "free": 1440 }, "last": 1440 },
+    "card":     { "size": [1080, 1620], "type": 0.88, "words": [96, 232, 888], "sign": [1205, 984], "wall": [232, 1440], "floor": 150, "ends": { "signed": 1125, "floor": 1440, "free": 1440 }, "last": 1440 },
+    "portrait": { "size": [1080, 1350], "type": 0.86, "words": [96, 84, 888],  "sign": [1062, 984], "wall": [60, 1130],  "floor": 150, "ends": { "signed": 985, "floor": 1140, "free": 1256 }, "last": 1310 },
+    "square":   { "size": [1080, 1080], "type": 0.74, "words": [84, 66, 912],  "sign": [842, 996],  "wall": [48, 910],   "floor": 110, "ends": { "signed": 780, "floor": 925, "free": 1010 },  "last": 1046 },
+    "wide":     { "size": [1920, 1080], "type": 0.86, "words": [110, 100, 800], "sign": [812, 910],  "wall": [60, 900],   "floor": 120, "ends": { "signed": 980, "floor": 910, "free": 980 },   "last": 1040, "picture": [1020, 100, 800] }
+  },
+  "channels": {
+    "linkedin": "card",
+    "instagram": "reel", "facebook": "reel", "stories": "reel", "tiktok": "reel", "shorts": "reel",
+    "x": "square",
+    "youtube": "wide", "slides": "wide"
+  }
+}

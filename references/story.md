@@ -6,6 +6,7 @@
 
 - `dots`: how many things you counted, 200 to 4,000. If the real count is outside, change the unit (hours instead of calls) and say on screen what a dot is.
 - `lang`: how numbers are written (`it` gives 1.248, `en` gives 1,248).
+- `channel`: where the film goes, for example `"linkedin"`. It gives the shape of the page, see [channels.md](channels.md). `--for` on the command line wins over it.
 - `bpm`: used when there is no `--beats` file.
 
 ## Every scene
@@ -20,7 +21,7 @@
 | `energy` | how hard the dots dance: 1 normal, 0.5 for a quiet passage |
 | `burst` | `true`: the dots explode on the way in. Once per film, on the drop |
 
-Text lines: `size` is `huge`, `xl`, `l`, `m`, `s`, `xs` or pixels; `at` is the beat it enters (by default one line per beat); `out` the beat it leaves; two lines with the same `slot` share a place, one after the other; `*stars*` or `"color": "hi"` give the highlight colour; `"count": true` makes the number run up. A line that is too long is made smaller, and the check tells you.
+Text lines: `size` is `huge`, `xl`, `l`, `m`, `s`, `xs` or pixels of a full 1080 x 1920 page (the other shapes scale them down); `at` is the beat it enters (by default one line per beat); `out` the beat it leaves; two lines with the same `slot` share a place, one after the other; `*stars*` or `"color": "hi"` give the highlight colour; `"count": true` makes the number run up. A line that is too long is made smaller, and the check tells you.
 
 ## Scene types
 
@@ -36,6 +37,8 @@ Text lines: `size` is `huge`, `xl`, `l`, `m`, `s`, `xs` or pixels; `at` is the b
 | `wall` | ribbons of names that run across the page in opposite directions, pushed by the beat, each behind its own dot. Best with 20 to 60 items | `items` |
 
 Shapes: `person`, `heart`, `flask`, `factory`, `code`, `rocket`, `bulb`, `star`, `globe`, `check`, `bolt`, `chat`, `mark` (the company's own symbol, from the kit), or your own: `{ "box": [0,0,100,100], "paths": [ { "d": "M...", "tone": "lit" }, { "d": "M...", "tone": "dot" } ] }`.
+
+In a `wide` film the picture sits to the right of the words, and the ribbons of a `wall` still cross the whole page.
 
 On a `wall`, a line with `"at"` 2 or later does not sit at the top: a band sweeps in over the ribbons on that beat and the line lands on it, as large as the page allows. One to four words a line, two lines at most:
 
