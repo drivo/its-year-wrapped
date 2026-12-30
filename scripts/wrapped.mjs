@@ -38,13 +38,18 @@ const asset = (dir, name, kind) => {
 // the private list, read against the words as people see them: no stars, no line breaks, and lines that follow each other joined
 const plain = t => String(t).normalize('NFKC').replace(/[*\u00ad\u200b-\u200d\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 const strings = o => o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [...(Array.isArray(o) ? [] : [plain(k)]), ...strings(v)]) : o === null || o === undefined ? [] : [plain(o)];   // names of fields too: the whole story goes inside the page
-const list = v => Array.isArray(v) ? v : [], shown = c => [list(c?.text).map(l => l?.t ?? l), list(c?.stats).flat(), list(c?.stats).map(q => q?.[1]), list(c?.words), list(c?.items), list(c?.labels), [c?.sign?.name, c?.sign?.note]].map(a => plain(a.filter(v => typeof v === 'string' || typeof v === 'number').join(' ')));   // what follows what on screen, without sizes and beats in between
+const list = v => Array.isArray(v) ? v : [], say = a => a.filter(v => typeof v === 'string' || typeof v === 'number').map(plain).filter(Boolean);
+const shown = c => [list(c?.text).map(l => l?.t ?? l), list(c?.stats).flat(), list(c?.stats).map(q => q?.[1]), list(c?.words), list(c?.items), list(c?.labels), [c?.sign?.name, c?.sign?.note]].map(say);   // what is on screen, group by group, without sizes and beats
 function screen(story) {
   if (!opt.private) return; let file; try { file = fs.readFileSync(opt.private, 'utf8'); } catch (e) { die(`${opt.private}: ${e.message}`); }
   const names = file.split('\n').map(plain).filter(t => t && t[0] !== '#'); if (!names.length) die(`${opt.private} has no names in it`);
-  const texts = [...strings(story), ...list(story.scenes).flatMap(shown)];
-  const found = names.filter(n => { const r = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu'); return texts.some(t => r.test(t)); });
-  if (found.length) { for (const n of found) console.log(`✗ privacy: "${n}" is on the private list and is in the story`); die('Stopped: nothing was written.'); }
+  const B = '(^|[^\\p{L}\\p{N}])', E = '($|[^\\p{L}\\p{N}])', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), rx = t => new RegExp(t, 'iu'), end = '[^\\p{L}\\p{N}]*';
+  const scenes = list(story.scenes).map(shown), texts = [...strings(story), ...scenes.flatMap(c => [...c.map(a => a.join(' ')), c.flat().join(' ')])];
+  // a name can also be cut in two, one part here and one there: look in the same scene and in the next one, in any order
+  const near = scenes.map((c, i) => [...c, ...(scenes[i + 1] || [])].flat());
+  const cut = n => { const w = n.split(' '); for (let i = 1; i < w.length; i++) { const a = rx(B + esc(w.slice(0, i).join(' ')) + end + '$'), b = rx('^' + end + esc(w.slice(i).join(' ')) + E); for (const c of near) { const p = c.find(t => a.test(t)), q = c.find(t => b.test(t)); if (p !== undefined && q !== undefined) return `, in two parts: "${p}" and "${q}"`; } } };
+  const found = names.map(n => [n, texts.some(t => rx(B + esc(n) + E).test(t)) ? '' : cut(n)]).filter(f => f[1] !== undefined);
+  if (found.length) { for (const [n, how] of found) console.log(`✗ privacy: "${n}" is on the private list and is in the story${how}`); die('Stopped: nothing was written.'); }
 }
 
 // open fonts: fetched once, kept in the user's cache, then put inside the page
