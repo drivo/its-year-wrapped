@@ -38,7 +38,7 @@ If something is missing, say what it is and ask before you install it. If Chrome
    Fix every `✗`. Read every `!` and decide.
 6. **Look at it.** `node SKILL/scripts/wrapped.mjs stills story.json --brand kit.json -o stills.png`, then open the picture. The check knows about sizes and contrast, not about taste: look for words that touch the dots, empty halves, a line that is much longer than the others. Add `--full` for each still at full size, good for covers and posts.
 7. **Music.** The person brings a song they have the right to use for that purpose. `node SKILL/scripts/wrapped.mjs beats song.m4a -o beats.json` follows its beats one by one and starts the film so that the explosion falls on the drop. Pass `--beats beats.json` to check, stills and render: scene lengths change a little.
-8. **Render.** `node SKILL/scripts/wrapped.mjs render story.json --brand kit.json --audio song.m4a --beats beats.json -o film.mp4`
+8. **Render.** `node SKILL/scripts/wrapped.mjs render story.json --brand kit.json --private private.txt --audio song.m4a --beats beats.json -o film.mp4`
    Look at stills of the final version, then hand over the file. If you cannot hear it, say so and ask the person to listen once.
 9. **Iterate.** Files are never overwritten: `film_v1.mp4`, `film_v2.mp4`. Keep the story of each version next to it.
 

@@ -11,7 +11,7 @@
 }
 ```
 
-Paths are relative to the kit file. Everything goes inside the page at build time.
+Paths are relative to the kit file, and the files must sit in its folder or below. Everything goes inside the page at build time.
 
 | Field | What to put |
 |---|---|

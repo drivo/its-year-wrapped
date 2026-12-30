@@ -16,19 +16,42 @@ const HELP = `its-year-wrapped
 
 Outputs are never overwritten: film.mp4 becomes film_v1.mp4, film_v2.mp4 and so on.`;
 const argv = process.argv.slice(2), cmd = argv.shift(), opt = {}, rest = [];
-while (argv.length) { const a = argv.shift(); if (a === '-o') opt.out = argv.shift(); else if (a === '--full') opt.full = true; else if (a.startsWith('--')) opt[a.slice(2)] = argv.shift(); else rest.push(a); }
 const die = m => { console.error(m); process.exit(1); };
+// an option that is misspelt or not used by a command stops here: a privacy check that is skipped in silence is worse than none
+const film = ['brand', 'private', 'beats'], TAKES = { check: film, build: [...film, 'out'], stills: [...film, 'out', 'at', 'full'], render: [...film, 'out', 'audio', 'from', 'fps', 'workers'], beats: ['out', 'drop', 'lead'], doctor: [] };
+while (argv.length) {
+  const a = argv.shift(), k = a === '-o' ? 'out' : a.startsWith('--') ? a.slice(2) : null; if (k === null) { rest.push(a); continue; }
+  if (TAKES[cmd] && !TAKES[cmd].includes(k)) die(`"${cmd}" does not take ${a}`);
+  if (k === 'full') opt.full = true; else { const v = argv.shift(); if (!v || v.startsWith('--')) die(`${a} needs a value`); opt[k] = v; }
+}
 const versioned = p => { const e = path.extname(p), b = p.slice(0, -e.length).replace(/_v\d+$/, ''); let n = 1; while (fs.existsSync(`${b}_v${n}${e}`)) n++; return `${b}_v${n}${e}`; };
 const json = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { die(`${p}: ${e.message}`); } };
 const mime = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
-const dataUri = p => `data:${mime[path.extname(p).toLowerCase()] || 'application/octet-stream'};base64,${fs.readFileSync(p).toString('base64')}`;
+// a kit can come from someone else: it may only bring in pictures and fonts that sit in its own folder
+const asset = (dir, name, kind) => {
+  const type = mime[path.extname(String(name)).toLowerCase()]; if (!type?.startsWith(kind + '/')) die(`the kit asks for "${name}": not a file it can use as ${kind}`);
+  let root, file; try { root = fs.realpathSync(dir); file = fs.realpathSync(path.resolve(root, name)); } catch { die(`the kit asks for "${name}": file not found`); }
+  if (!file.startsWith(root + path.sep) || !mime[path.extname(file).toLowerCase()]?.startsWith(kind + '/')) die(`the kit asks for "${name}", outside its folder: copy the file next to the kit`);
+  return `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
+};
+
+// the private list, read against the words as people see them: no stars, no line breaks, and lines that follow each other joined
+const plain = t => String(t).normalize('NFKC').replace(/[*\u00ad\u200b-\u200d\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+const strings = o => o && typeof o === 'object' ? Object.values(o).flatMap(strings) : o === null || o === undefined ? [] : [plain(o)];
+function screen(story) {
+  if (!opt.private) return; let list; try { list = fs.readFileSync(opt.private, 'utf8'); } catch (e) { die(`${opt.private}: ${e.message}`); }
+  const names = list.split('\n').map(plain).filter(t => t && t[0] !== '#'); if (!names.length) die(`${opt.private} has no names in it`);
+  const texts = [...strings(story), ...(Array.isArray(story.scenes) ? story.scenes : []).map(c => strings(c).join(' '))];
+  const found = names.filter(n => { const r = new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu'); return texts.some(t => r.test(t)); });
+  if (found.length) { for (const n of found) console.log(`✗ privacy: "${n}" is on the private list and is in the story`); die('Stopped: nothing was written.'); }
+}
 
 // open fonts: fetched once, kept in the user's cache, then put inside the page
 async function googleFont(family) {
   const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'its-year-wrapped'), file = path.join(dir, family.replace(/[^\w]+/g, '_') + '.css'); if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
   const get = async url => { for (let n = 1; ; n++) try { const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130 Safari/537.36' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return Buffer.from(await r.arrayBuffer()); } catch (e) { if (n === 4 || /HTTP 4/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 400 * n)); } };
   let sheet = String(await get(`https://fonts.googleapis.com/css2?family=${family}&display=block`)); const blocks = sheet.split('/*').filter(b => /^ latin(-ext)? \*\//.test(b)).map(b => '/*' + b); if (blocks.length) sheet = blocks.join('\n');
-  for (const u of new Set([...sheet.matchAll(/url\((https:[^)]+)\)/g)].map(m => m[1]))) sheet = sheet.replaceAll(u, `data:font/woff2;base64,${(await get(u)).toString('base64')}`);
+  for (const u of new Set([...sheet.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => m[1]))) sheet = sheet.replaceAll(u, `data:font/woff2;base64,${(await get(u)).toString('base64')}`);
   fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, sheet); return sheet;
 }
 
@@ -37,17 +60,19 @@ async function html(storyPath) {
   if (!storyPath || !opt.brand) die(HELP);
   const story = json(storyPath), brand = json(opt.brand), sync = opt.beats && json(opt.beats);
   if (sync) { story.beatTimes = sync.beatTimes; story.bpm = sync.bpm; opt.from ??= sync.from; }
-  let css = '';
+  screen(story); let css = '';
   const dir = path.dirname(path.resolve(opt.brand));
   if (!Array.isArray(story.scenes) || !story.scenes.length) die('the story has no scenes');
   for (const k of ['ink', 'paper', 'main', 'accent']) if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(brand.colors?.[k] || '')) die(`the kit needs colors.${k} as a hex value`);
   for (const f of Object.values(brand.fonts || {})) {
-    for (const file of f.files || []) css += `@font-face{font-family:"${f.family}";font-weight:${file.weight || 400};src:url(${dataUri(path.resolve(dir, file.path))})}`;
+    if (!/^[\p{L}\p{N} _.-]+$/u.test(f.family || '')) die(`the kit has a font family that is not a plain name: "${f.family}"`);
+    if (f.google && !/^[\w+:;,.@-]+$/.test(f.google)) die(`the kit has a Google font that is not in the form "Manrope:wght@400;800": "${f.google}"`);
+    for (const file of f.files || []) css += `@font-face{font-family:"${f.family}";font-weight:${Math.min(1000, Math.max(1, +file.weight || 400))};src:url(${asset(dir, file.path, 'font')})}`;
     if (f.google) try { css += await googleFont(f.google); } catch (e) { console.error(`! ${f.family}: Google Fonts did not answer (${e.message}). A system font stands in: run it again, or put the font file in the kit`); }
   }
-  if (brand.logo) for (const k of ['onDark', 'onLight']) if (brand.logo[k]) brand.logo[k] = dataUri(path.resolve(dir, brand.logo[k]));
+  if (brand.logo) for (const k of ['onDark', 'onLight']) if (brand.logo[k]) brand.logo[k] = asset(dir, brand.logo[k], 'image');
   const safe = o => JSON.stringify(o).replace(/</g, '\\u003c'), title = String(story.title || 'Wrapped').replace(/[<>&]/g, '');
-  return { story, brand, page: `<!DOCTYPE html><html lang="${String(story.lang || 'en').replace(/[^\w-]/g, '')}"><meta charset="utf-8"><title>${title}</title><style>${css}html,body{margin:0;height:100%;background:#111}#film{display:block;height:calc(100vh - 56px);margin:0 auto}#bar{height:56px;display:flex;gap:12px;align-items:center;justify-content:center;font:14px system-ui;color:#ddd}#bar input{width:min(60vw,520px)}button{font:inherit;padding:6px 14px}</style><canvas id="film"></canvas><div id="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Time"><span id="time"></span></div><script>window.WRAPPED=${safe({ story, brand })}</script><script>${fs.readFileSync(path.join(ROOT, 'engine/engine.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script><script>film.ready.then(()=>{let on=false,t=0,last=0;const s=document.getElementById('seek'),b=document.getElementById('play'),l=document.getElementById('time'),show=()=>{film.draw(t);s.value=t/film.total*1000;l.textContent=t.toFixed(1)+' / '+film.total.toFixed(1)+' s'},tick=n=>{if(!on)return;t+=(n-last)/1000;last=n;if(t>=film.total)t=0;show();requestAnimationFrame(tick)};b.onclick=()=>{on=!on;b.textContent=on?'Pause':'Play';last=performance.now();if(on)requestAnimationFrame(tick)};s.oninput=()=>{t=s.value/1000*film.total;show()};show()})</script></html>` };
+  return { story, brand, page: `<!DOCTYPE html><html lang="${String(story.lang || 'en').replace(/[^\w-]/g, '')}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"><title>${title}</title><style>${css.replace(/</g, '\\3c ')}html,body{margin:0;height:100%;background:#111}#film{display:block;height:calc(100vh - 56px);margin:0 auto}#bar{height:56px;display:flex;gap:12px;align-items:center;justify-content:center;font:14px system-ui;color:#ddd}#bar input{width:min(60vw,520px)}button{font:inherit;padding:6px 14px}</style><canvas id="film"></canvas><div id="bar"><button id="play">Play</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Time"><span id="time"></span></div><script>window.WRAPPED=${safe({ story, brand })}</script><script>${fs.readFileSync(path.join(ROOT, 'engine/engine.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script><script>film.ready.then(()=>{let on=false,t=0,last=0;const s=document.getElementById('seek'),b=document.getElementById('play'),l=document.getElementById('time'),show=()=>{film.draw(t);s.value=t/film.total*1000;l.textContent=t.toFixed(1)+' / '+film.total.toFixed(1)+' s'},tick=n=>{if(!on)return;t+=(n-last)/1000;last=n;if(t>=film.total)t=0;show();requestAnimationFrame(tick)};b.onclick=()=>{on=!on;b.textContent=on?'Pause':'Play';last=performance.now();if(on)requestAnimationFrame(tick)};s.oninput=()=>{t=s.value/1000*film.total;show()};show()})</script></html>` };
 }
 
 // ---------- Chrome, spoken to directly over its debugging socket
@@ -84,9 +109,8 @@ async function browser(page, tabs = 1) {
 const report = notes => { for (const n of notes) console.log(`${{ error: '✗', warn: '!', info: '·' }[n.level]} ${n.scene ? `scene ${n.scene} (${n.type})` : n.type}: ${n.msg}`); return notes.some(n => n.level === 'error'); };
 
 async function check(story, run) {
-  const notes = await run('film.notes'), audit = await run('film.audit()'), strings = JSON.stringify(story);
+  const notes = await run('film.notes'), audit = await run('film.audit()');
   for (const a of audit) { if (a.bad) notes.push({ level: 'error', scene: a.scene, type: a.type, msg: `${a.bad} dots without a place` }); if (a.unsettled) notes.push({ level: 'warn', scene: a.scene, type: a.type, msg: `${a.unsettled} dots still moving at the cut: they will jump` }); if (a.unseen) notes.push({ level: 'warn', scene: a.scene, type: a.type, msg: `${a.unseen} names never cross the page whole: fewer items, shorter names or more beats` }); }
-  if (opt.private) for (const name of fs.readFileSync(opt.private, 'utf8').split('\n').map(s => s.trim()).filter(s => s && s[0] !== '#')) if (new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(strings)) notes.push({ level: 'error', scene: 0, type: 'privacy', msg: `"${name}" is on the private list and is in the story` });
   const failed = report(notes); console.log(`${audit.length} scenes, ${audit[0].dots} dots, ${(await run('film.total')).toFixed(2)} s${opt.private ? ', private names checked' : ''}${failed ? '' : ' — ok'}`); return failed;
 }
 

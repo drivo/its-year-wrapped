@@ -79,7 +79,7 @@ A kit is one JSON file: four colours, a font, a logo, and the symbol the dots dr
 
 ## Good to know
 
-- `--private names.txt` stops the render if a name on your list is in the film.
+- `--private names.txt` stops `check`, `build`, `stills` and `render` before anything is written if a name on your list is in the story.
 - Your assistant reads the sources you point it to, and what it reads goes to its provider. If they belong to your company, check that you may use them this way.
 - There is no music here. Bring a song you have the right to use where you publish.
 - Google Fonts are downloaded when a kit asks for them. The film itself is made on the computer where the skill runs.
