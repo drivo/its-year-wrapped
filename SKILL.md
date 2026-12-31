@@ -7,7 +7,7 @@ compatibility: Works with any assistant that can read files and run commands. Ne
 
 # Year wrapped
 
-You make a 35 to 50 second film from real numbers, in the shape that suits the place where it will be published. The film is two files: a **story** (what is said, scene by scene) and a **kit** (how a company looks). Change the kit and the same story is in another brand.
+You make a 35 to 60 second film from real numbers, in the shape that suits the place where it will be published. The film is two files: a **story** (what is said, scene by scene) and a **kit** (how a company looks). Change the kit and the same story is in another brand.
 
 The idea to protect: **one dot is one thing**. Choose what the year is made of, count it, and that is the number of dots. The same dots then build every scene, so nothing appears from nowhere.
 
@@ -36,11 +36,13 @@ If something is missing, say what it is and ask before you install it. If Chrome
 5. **Write the private list**: a text file with one name per line (clients, people, code names) that must not appear. Then
    `node SKILL/scripts/wrapped.mjs check story.json --brand kit.json --for linkedin --private private.txt`
    Fix every `✗`. Read every `!` and decide.
+   The most frequent complaint about these films is "the last words get away". When the check says `too short to read`, add the beats it asks for: see "Time to read" in [references/story.md](references/story.md).
 6. **Look at it.** `node SKILL/scripts/wrapped.mjs stills story.json --brand kit.json --for linkedin -o stills.png`, then open the picture. The check knows about sizes and contrast, not about taste: look for words that touch the dots, empty halves, a line that is much longer than the others. Add `--full` for each still at full size, good for covers and posts.
 7. **Music.** The person brings a song they have the right to use for that purpose. `node SKILL/scripts/wrapped.mjs beats song.m4a -o beats.json` follows its beats one by one and starts the film so that the explosion falls on the drop. Pass `--beats beats.json` to check, stills and render: scene lengths change a little.
 8. **Render.** `node SKILL/scripts/wrapped.mjs render story.json --brand kit.json --for linkedin --private private.txt --audio song.m4a --beats beats.json -o film-linkedin.mp4`
    Give the same `--for` to every command. For more channels, run stills and render again with the other name.
    Look at stills of the final version, then hand over the file. If you cannot hear it, say so and ask the person to listen once.
+   If the person finds it too fast, give one or two more beats to the pages where words get away, and only to those. The song goes on and every cut still falls on a beat. Do not slow down the whole film and do not cut or stretch the song.
 9. **Iterate.** Files are never overwritten: `film-linkedin_v1.mp4`, `film-linkedin_v2.mp4`. Keep the story of each version next to it.
 
 ## Rules
@@ -59,6 +61,8 @@ If something is missing, say what it is and ask before you install it. If Chrome
 | `the words leave little room for the picture` | two or three lines per scene are enough |
 | `the words run into the signature`, `the words run off the page` | cut a line, or choose a taller shape |
 | bars at the sides on LinkedIn | normal on a computer, see references/channels.md. Check that the film was made with `--for linkedin` |
+| `stays N s, too short to read` | give the scene the beats it says, or cut words |
+| the upload is refused | the film is kept under about 10 Mbit a second. If it was encoded again elsewhere, lower the bitrate. If it is still refused, read the exact message |
 | `dots still moving at the cut` | give the scene at least 3 beats |
 | `words on "main" have contrast 4.0` | fine for big words; keep small text off that page |
 | a brand font is missing | give the font file in the kit, see references/kit.md |

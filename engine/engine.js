@@ -61,13 +61,12 @@ const layout = s => {
     if (l.slot !== undefined && slots[l.slot]) { l.y = slots[l.slot].y; slots[l.slot].h = Math.max(slots[l.slot].h, l.h); y = Math.max(y, l.y + l.h); }
     else { l.y = y; if (l.slot !== undefined) slots[l.slot] = l; y += l.h; }
     if (l.count) { const m = l.t.match(/[\d.,]+/); l.num = m && +m[0].replace(/[.,]/g, ''); }
-    if (l.at > s.dur - .35) note('warn', s, `"${l.t}" enters too late to be read`);
     s.lines.push(l);
   });
   s.band = band.length ? { lines: band, h: 0, at: after(s, Math.min(...band.map(l => l.at))) } : null;
   for (const l of band) {   // as large as the page allows, unless the story says otherwise
     const fit = 100 * (W - 2 * LEFT) / measure(l.t, 100); l.px = Math.min(fit, typeof l.size === 'number' ? l.size * U : SIZE[l.size] || 264 * U); l.y = s.band.h; s.band.h += l.px * 1.04; if (l.px < 70 * U) note('warn', s, `"${l.t}" is small in the band: split it in two lines`);
-    l.at = Math.max(after(s, l.at), s.band.at + .1); l.out = 1e9; if (l.at > s.dur - .35) note('warn', s, `"${l.t}" enters too late to be read`);
+    l.at = Math.max(after(s, l.at), s.band.at + .1); l.out = 1e9;
   }
   if (s.stats) {
     y += 30 * U; const k = s.stats.length, size = (k > 3 ? 120 : 164) * U; s.statY = y; s.statPx = size; s.statAt = s.stats.map((_, i) => after(s, (s.statsAt ?? s.lines.length) + i));
@@ -76,6 +75,14 @@ const layout = s => {
     if (gap < 24) note('warn', s, 'the row of numbers is too wide: use fewer or shorter labels'); y += size + 66 * U;
   }
   s.top = y; const limit = s.sign ? SIGN - 50 * U : F.last; if (y > limit) note('warn', s, s.sign ? 'the words run into the signature: cut a line' : 'the words run off the page: cut a line');
+  // the last words of a page are the ones that get away: each needs a moment after it lands, longer for a longer line
+  const said = [...s.lines, ...band].map(l => [l.t, l.at, l.out]); (s.stats || []).forEach(([n, l], i) => said.push([n + ' ' + l, s.statAt[i], 1e9]));
+  if (s.sign?.note) said.push([String(s.sign.note).replace(/\n/g, ' '), after(s, s.sign.at ?? s.lines.length + 1) + BEAT, 1e9]);
+  for (const [i, [t, at, out]] of said.entries()) {
+    const same = said.filter(q => Math.abs(q[1] - at) < .05 && q[2] === out); if (same[0] !== said[i]) continue;   // lines that land together are read together
+    const all = same.map(q => q[0]).join(' ').replace(/\*/g, ''), need = clamp(.5 + .2 * all.split(/\s+/).filter(Boolean).length, .9, 1.7), stay = Math.min(out, s.dur) - at, more = Math.ceil((need - stay) / BEAT);
+    if (stay < need - .05) note('warn', s, `"${all}" stays ${Math.max(0, stay).toFixed(1)} s, too short to read: ${out < s.dur ? 'let it leave' : 'give the scene'} ${more} beat${more > 1 ? 's' : ''} ${out < s.dur ? 'later' : 'more'}`);
+  }
   const words = [...[...s.lines, ...band].map(l => l.t), ...(s.stats || []).flat()].join(' ').split(/\s+/).filter(Boolean).length;
   if (words / 3.6 > s.dur + .6) note('info', s, `${words} words in ${s.dur.toFixed(1)} s is quick: give it more beats or fewer words`);
 };
@@ -126,11 +133,12 @@ const fill = (s, n, [bx, by, bw, bh]) => {
 const flower = (n, R, cx, cy, r, k) => Array.from({ length: n }, (_, i) => { const q = R * Math.sqrt((i + .5) / n), a = i * 2.399963; return [cx + q * Math.cos(a), cy + q * Math.sin(a), r, k]; });
 const share = (values, n) => { const sum = values.reduce((a, b) => a + b, 0) || 1, raw = values.map(v => v * n / sum), base = raw.map(Math.floor); let left = n - base.reduce((a, b) => a + b, 0); raw.map((v, i) => [v - base[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, i]) => base[i]++); return base; };
 
-// ---------- the ribbons of a wall. They wait for the dots, roll with a push on each beat, and almost stop under the closing line
+// ---------- the ribbons of a wall. They wait for the dots, roll with a push on each beat, and slow down a lot under the closing line, without ever stopping
 const MIX = [.86, 1.28, .74, 1.07, 1.58, .77, 1.16, .86, 1.4, .74, 1.01, 1.3, .8, 1.13, .89, .74, .98];
+const coast = (w, v) => (.2 * v + .115 * (1 - Math.exp(-v / .25))) / (w.stop - w.beats[0]);   // how far a row still goes, v seconds after the band: it brakes to a fifth of its speed
 const ribbon = (w, r, t) => { // where a row starts at time t
   const b = w.beats, n = b.length - 1; let q = 0; while (q < n - 1 && b[q + 1] <= t) q++;
-  const k = t <= b[0] ? 0 : t >= w.stop ? 1 + (w.dur > w.stop ? .035 * (t - w.stop) / (w.dur - w.stop) : 0) : .66 * (t - b[0]) / (w.stop - b[0]) + .34 * (q + 1 - Math.pow(1 - (t - b[q]) / (b[q + 1] - b[q]), 2.4)) / n;
+  const k = t <= b[0] ? 0 : t >= w.stop ? 1 + coast(w, t - w.stop) : .66 * (t - b[0]) / (w.stop - b[0]) + .34 * (q + 1 - Math.pow(1 - (t - b[q]) / (b[q + 1] - b[q]), 2.4)) / n;
   return 20 - r.way * (r.dir ? 1 - k : k);
 };
 const hidden = (s, r) => s.band && r.y > s.band.top && r.y < s.band.end;
@@ -182,6 +190,8 @@ const ART = {
     // the beats that push the rows: from the second one to the band, or to the end
     const stop = s.band ? s.band.at : s.dur, beats = []; for (let q = 1; after(s, q) < stop - .05; q++) beats.push(after(s, q)); if (!beats.length) beats.push(0); beats.push(stop);
     const w = s.wall = { rows, beats, stop, dur: s.dur, spot: [] }, all = rows.flatMap((r, j) => r.list.filter(q => !q.echo).map(q => (w.spot[q.i] = [r, q], [r, q, j]))), used = new Set();
+    // under the band the rows go on past their last name: the names that left first come round again
+    rows.forEach(r => { const far = coast(w, s.dur - stop) * r.way + 40; r.tail = []; for (let n = 0, x = r.dir ? 0 : r.w; far > 40 && (r.dir ? -x : x - r.w) < far; n++) { const L = r.list.length, q = r.list[r.dir ? L - 1 - n % L : n % L], em = (q.em + .9) * r.px; if (r.dir) x -= em; r.tail.push({ ...q, x, hot: -1 }); if (!r.dir) x += em; } });
     all.forEach(([, q]) => q.hot = -1); const inside = (r, q, t) => { const x = ribbon(w, r, t) + q.x; return x > 0 && x + (q.em + .7) * r.px < W; };
     for (let n = 0; n < beats.length - 1; n++) { let left = Math.max(1, Math.round(rows.length / 5)), near = -9; for (const [r, q, j] of all.slice().sort((p, q) => (p[1].i * 31 + n * 17) % 23 - (q[1].i * 31 + n * 17) % 23)) if (left && !used.has(q) && Math.abs(j - near) > 1 && inside(r, q, beats[n]) && inside(r, q, (beats[n] + beats[n + 1]) / 2)) { q.hot = n; used.add(q); near = j; left--; } }
     const fast = Math.max(...rows.map(r => r.way)) / Math.max(.1, stop - beats[0]), small = Math.min(...px);
@@ -257,8 +267,8 @@ const draw = T => {
   if (s.type === 'bars' && s.labels) { g.font = face(30, HEAVY, 'text'); g.letterSpacing = '0px'; g.textAlign = 'center'; g.fillStyle = css(P.text); g.globalAlpha = smooth(.4, .7, t); s.labels.forEach((l, i) => g.fillText(l, s.bx + (i + .42) * s.cw, s.base + 48)); g.textAlign = 'left'; g.globalAlpha = 1; }
   if (s.type === 'words') { const w = wordTimes(s); let i = w.length - 1; while (i > 0 && w[i] > t) i--; const [a, k] = pop(t, w[i], 1.12), big = 128 * U, m = measure(s.words[i], big); say(s.words[i], LEFT, s.wordY, m > WIDE ? big * WIDE / m : big, P.text, P.hi, a, k); }
   if (s.type === 'wall') {
-    const w = s.wall, pale = mix(P.bg, P.text, .34); w.rows.forEach((r, j) => { const x0 = ribbon(w, r, t), [a, k] = pop(t, .2 + j * .012, 1.12); for (const q of r.list) {
-      const x = x0 + q.x + r.px * .62; if (x > W || x + q.em * r.px * 1.15 < 0) continue; const on = q.hot >= 0 && t >= w.beats[q.hot] && t < w.beats[q.hot + 1], grow = on ? 1 + Math.min(.1, .26 / q.em) * Math.pow(1 - clamp((t - w.beats[q.hot]) / .3), 3) : 1;
+    const w = s.wall, pale = mix(P.bg, P.text, .34); w.rows.forEach((r, j) => { const x0 = ribbon(w, r, t), [a, k] = pop(t, .2 + j * .012, 1.12); for (const q of [...r.list, ...r.tail]) {
+      const x = x0 + q.x + r.px * .62; if (x > W || x + q.em * r.px * 1.15 < 0) continue; if (r.tail.includes(q) && !q.echo) { g.fillStyle = css(P.tones[LIT]); g.beginPath(); g.arc(x0 + q.x + r.px * .2, r.y, r.px * .17, 0, TAU); g.fill(); } const on = q.hot >= 0 && t >= w.beats[q.hot] && t < w.beats[q.hot + 1], grow = on ? 1 + Math.min(.1, .26 / q.em) * Math.pow(1 - clamp((t - w.beats[q.hot]) / .3), 3) : 1;
       say(q.t, x, r.y - r.px * .5, r.px, q.echo ? pale : on ? P.hi : P.text, q.echo ? pale : P.hi, a, k * grow, 'text'); } });
     if (s.band && t >= s.band.at) { const B = PAGES[s.band.page]; drawBand(s, out4(clamp((t - s.band.at) / .24))); for (const l of s.band.lines) { const [a, k] = pop(t, l.at, 1.14); if (t >= l.at) say(l.t, LEFT, l.y, l.px, l.color === 'hi' ? B.hi : B.text, B.hi, a, k); } }
   }

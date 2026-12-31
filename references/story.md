@@ -23,6 +23,16 @@
 
 Text lines: `size` is `huge`, `xl`, `l`, `m`, `s`, `xs` or pixels of a full 1080 x 1920 page (the other shapes scale them down); `at` is the beat it enters (by default one line per beat); `out` the beat it leaves; two lines with the same `slot` share a place, one after the other; `*stars*` or `"color": "hi"` give the highlight colour; `"count": true` makes the number run up. A line that is too long is made smaller, and the check tells you.
 
+## Time to read
+
+The person watching does not know the text. What gets away is always the last line of a page, because it lands late and the cut comes at once.
+
+- After its last words a page needs about a second, up to 1.7 s for a long line. The check measures it and says how many beats are missing.
+- The pause is made of beats added at the end of the scene: the words stand still, the dots keep dancing, the song goes on.
+- One or two beats are enough. A pause on every page, or a long one, makes the film heavy.
+- No pause where speed is the point: names of a `words` scene, ribbons of a `wall`, the title. More beats there only make the names slower.
+- When you change the length of a scene, everything after it moves along the song. Look again at what falls on the drop and on the quiet part, and take a beat away elsewhere if a big moment has moved.
+
 ## Scene types
 
 | Type | Picture | Extra fields |
@@ -47,7 +57,7 @@ On a `wall`, a line with `"at"` 2 or later does not sit at the top: a band sweep
   "text": [ { "t": "Do you ever", "at": 6 }, { "t": "*sleep?*", "at": 6.5 } ] }
 ```
 
-Leave the band at least two beats, and the ribbons at least four before it.
+Leave the band at least three beats, and the ribbons at least four before it. Under the band the ribbons brake to a fifth of their speed and never stop.
 
 The last scene can carry `"sign": { "name": "Alex Doe", "note": "Happy 2027", "at": 5 }`: name, closing words and the logo of the kit.
 
